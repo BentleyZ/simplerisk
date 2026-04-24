@@ -819,19 +819,23 @@ function simplerisk_license_check_purchases()
 	$purchases = core_check_all_purchases();
 
 	// If we were able to obtain the purchases
-	if ($purchases != false)
+	if ($purchases != false && is_object($purchases))
 	{
 		// Get the support information
-		$support_xml = $purchases->{"support"};
-		$support_purchased = (boolean)json_decode(strtolower($support_xml->{"purchased"}->__toString()));
+		if (isset($purchases->{"support"})) {
+			$support_xml = $purchases->{"support"};
+			if (isset($support_xml->{"purchased"})) {
+				$support_purchased = (boolean)json_decode(strtolower($support_xml->{"purchased"}->__toString()));
 
-		// If support is purchased
-		if ($support_purchased == "true")
-		{
-			// Add the support license to the session
-			$_SESSION['support'] = "true";
+				// If support is purchased
+				if ($support_purchased == "true")
+				{
+					// Add the support license to the session
+					$_SESSION['support'] = "true";
+				}
+				else $_SESSION['support'] = "false";
+			}
 		}
-		else $_SESSION['support'] = "false";
 
 		// Get the list of available SimpleRisk Extras
 		$extras = available_extras();
@@ -843,103 +847,109 @@ function simplerisk_license_check_purchases()
 			if ($extra['short_name'] != "upgrade" && $extra['short_name'] != "complianceforgescf")
 			{
 				// Get the license information
-				$extras_xml = $purchases->{"extras"};
-				$extra_xml = $extras_xml->{$extra['short_name']};
-				$purchased = (boolean)json_decode(strtolower($extra_xml->{"purchased"}->__toString()));
-				$expires = $extra_xml->{"expires"}->__toString();
-				$disabled = (boolean)json_decode(strtolower($extra_xml->{"disabled"}->__toString()));
-				$deleted = (boolean)json_decode(strtolower($extra_xml->{"deleted"}->__toString()));
+				if (isset($purchases->{"extras"})) {
+					$extras_xml = $purchases->{"extras"};
+					if (isset($extras_xml->{$extra['short_name']})) {
+						$extra_xml = $extras_xml->{$extra['short_name']};
+						if (isset($extra_xml->{"purchased"}) && isset($extra_xml->{"expires"}) && isset($extra_xml->{"disabled"}) && isset($extra_xml->{"deleted"})) {
+							$purchased = (boolean)json_decode(strtolower($extra_xml->{"purchased"}->__toString()));
+							$expires = $extra_xml->{"expires"}->__toString();
+							$disabled = (boolean)json_decode(strtolower($extra_xml->{"disabled"}->__toString()));
+							$deleted = (boolean)json_decode(strtolower($extra_xml->{"deleted"}->__toString()));
 
-				// Check if the extra is installed
-				$installed = core_is_installed($extra['short_name']);
+							// Check if the extra is installed
+							$installed = core_is_installed($extra['short_name']);
 
-				// Check if the extra is activated
-				$activated = core_extra_activated($extra['short_name']);
+							// Check if the extra is activated
+							$activated = core_extra_activated($extra['short_name']);
 
-				// If the Extra is activated and should be disabled
-				if ($activated && $disabled)
-				{
-					write_debug_log("SimpleRisk says this Extra should be disabled: " . $extra['short_name']);
-
-					// Deactivate the Extra
-					core_deactivate_extra($extra['short_name']);
-				}
-
-				// If the Extra is installed and should be deleted
-				if ($installed && $deleted)
-				{
-					write_debug_log("SimpleRisk says this Extra should be deleted: " . $extra['short_name']);
-
-					// Delete the Extra
-					core_delete_extra($extra['short_name']);
-				}
-
-				// If the Extra is installed and activated
-				if ($installed && $activated)
-				{
-					// If the expiration date is set
-					if ($expires != "0000-00-00 00:00:00")
-					{
-						// If the expiration date has passed
-						if ($expires < date('Y-m-d h:i:s'))
-						{
-							// Set the license to expired
-							$expired = true;
-						}
-						else $expired = false;					
-					}
-					else $expired = false;
-
-					// Get the name of the setting to check for a license failure
-					$license_check_fail_date_name = "license_check_fail_date_" . $extra['short_name'];
-
-					// Get the current date and time
-					$now = time();
-				
-					// If the Extra is not purchased or has expired
-					if (!$purchased || $expired)
-					{
-						write_debug_log("Extra not purchased or expired: " . $extra['short_name']);
-
-						// Set the session value for the license check to failed
-						$_SESSION['license_check'] = "fail";
-
-						// Check if we already have a license failed date
-						$license_check_fail_date = get_setting($license_check_fail_date_name);
-
-						// If we do not have a license failed date
-						if (!$license_check_fail_date)
-						{
-							// Set a license failed date
-							update_setting($license_check_fail_date_name, $now);
-						}
-						// We do have a license failed date
-						else
-						{
-        	                			// Get the number of days since the license failure
-        	                			$difference = $now - $license_check_fail_date;
-        	                			$days = round($difference / (60 * 60 * 24));
-
-        	                			// If it has been 30 or more days since the license check failure
-        	                			if ($days >= 30)
+							// If the Extra is activated and should be disabled
+							if ($activated && $disabled)
 							{
-								write_debug_log("Deactivating and deleting Extra: " . $extra['short_name']);
+								write_debug_log("SimpleRisk says this Extra should be disabled: " . $extra['short_name']);
 
 								// Deactivate the Extra
 								core_deactivate_extra($extra['short_name']);
+							}
+
+							// If the Extra is installed and should be deleted
+							if ($installed && $deleted)
+							{
+								write_debug_log("SimpleRisk says this Extra should be deleted: " . $extra['short_name']);
 
 								// Delete the Extra
 								core_delete_extra($extra['short_name']);
 							}
-						}
-					}
-					// If the Extra is purchased and has not expired
-					else if ($purchased && !$expired)
-					{
-						write_debug_log("Removing license check failure for Extra: " . $extra['short_name']);
 
-						// Delete the setting for a failed license date
-						delete_setting($license_check_fail_date_name);
+							// If the Extra is installed and activated
+							if ($installed && $activated)
+							{
+								// If the expiration date is set
+								if ($expires != "0000-00-00 00:00:00")
+								{
+									// If the expiration date has passed
+									if ($expires < date('Y-m-d h:i:s'))
+									{
+										// Set the license to expired
+										$expired = true;
+									}
+									else $expired = false;                    
+								}
+								else $expired = false;
+
+								// Get the name of the setting to check for a license failure
+								$license_check_fail_date_name = "license_check_fail_date_" . $extra['short_name'];
+
+								// Get the current date and time
+								$now = time();
+								
+								// If the Extra is not purchased or has expired
+								if (!$purchased || $expired)
+								{
+									write_debug_log("Extra not purchased or expired: " . $extra['short_name']);
+
+									// Set the session value for the license check to failed
+									$_SESSION['license_check'] = "fail";
+
+									// Check if we already have a license failed date
+									$license_check_fail_date = get_setting($license_check_fail_date_name);
+
+									// If we do not have a license failed date
+									if (!$license_check_fail_date)
+									{
+										// Set a license failed date
+										update_setting($license_check_fail_date_name, $now);
+									}
+									// We do have a license failed date
+									else
+									{
+										// Get the number of days since the license failure
+										$difference = $now - $license_check_fail_date;
+										$days = round($difference / (60 * 60 * 24));
+
+										// If it has been 30 or more days since the license check failure
+										if ($days >= 30)
+										{
+											write_debug_log("Deactivating and deleting Extra: " . $extra['short_name']);
+
+											// Deactivate the Extra
+											core_deactivate_extra($extra['short_name']);
+
+											// Delete the Extra
+											core_delete_extra($extra['short_name']);
+										}
+									}
+								}
+								// If the Extra is purchased and has not expired
+								else if ($purchased && !$expired)
+								{
+									write_debug_log("Removing license check failure for Extra: " . $extra['short_name']);
+
+									// Delete the setting for a failed license date
+									delete_setting($license_check_fail_date_name);
+								}
+							}
+						}
 					}
 				}
 			}
@@ -1027,10 +1037,10 @@ function core_deactivate_extra($extra)
 					return true;
 				default:
 					return false;
-                        }
-                }
+                        "}"
+                "}"
                 else return false;
-        }
+        "}"
 }
 
 /*****************************
